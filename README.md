@@ -1,7 +1,7 @@
-### WORLDFORAGE 
+## WORLDFORAGE 
 
 
-## Action-Conditioned Generative World Model Simulator
+### Action-Conditioned Generative World Model Simulator
 
 WORLD-FORAGE is an exploration of generative world models and embodied AI, focused on creating interactive virtual environments 
 that respond to user actions in real time.
@@ -10,13 +10,13 @@ The project aims to connect an interactive web-based environment with an AI back
 with a simulated world through keyboard controls while exploring real-time video streaming and action-conditioned environment modelling.
 
 
-## Project Vision 
+### Project Vision 
 
 To explore how generative AI can be used to build dynamic, interactive environments where actions influence the simulated world's behaviour 
 and visual output.
 
 
-## Core Focus Areas
+### Core Focus Areas
 
 * Interactive Environment: Developing a browser-based simulation using React and Canvas.
 * Real-Time Interaction: Capturing and processing keyboard inputs as environment actions.
@@ -25,7 +25,7 @@ and visual output.
 * Generative AI: Exploring world models and their potential applications in embodied AI.
 
 
-## Technology Stack
+### Technology Stack
 
 * React.js
 * JavaScript
@@ -35,7 +35,7 @@ and visual output.
 * aiortc
 
 
-## Development Approach 
+### Development Approach 
 
 Development will progress incrementally, beginning with the interactive frontend playground and basic real-time communication, 
 followed by further exploration of action-conditioned world simulation. 
