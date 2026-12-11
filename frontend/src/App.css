@@ -1,0 +1,64 @@
+#root {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+}
+
+.app {
+  min-height: 100vh;
+  background: #10141c;
+  color: #ffffff;
+  font-family: Arial, sans-serif;
+}
+
+.header {
+  padding: 30px 50px;
+  background: #191f2b;
+  border-bottom: 1px solid #303847;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 32px;
+}
+
+.header p {
+  color: #aab4c3;
+  margin-top: 8px;
+}
+
+.main-content {
+  padding: 40px 50px;
+}
+
+.welcome-section {
+  margin-bottom: 35px;
+}
+
+.welcome-section h2,
+.environment-section h2,
+.status-section h2 {
+  font-size: 22px;
+}
+
+.welcome-section p,
+.status-section p {
+  color: #aab4c3;
+  line-height: 1.6;
+}
+
+.environment-placeholder {
+  min-height: 280px;
+  background: #1b2432;
+  border: 1px dashed #526078;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #aab4c3;
+  margin-top: 15px;
+}
+
+.status-section {
+  margin-top: 35px;
+}
