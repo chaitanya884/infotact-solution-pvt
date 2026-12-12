@@ -1,0 +1,85 @@
+
+import { useEffect, useRef } from 'react'
+
+function WarehouseCanvas() {
+  const canvasRef = useRef(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas.getContext('2d')
+
+    const width = canvas.width
+    const height = canvas.height
+
+    // Background
+    ctx.fillStyle = '#202b3a'
+    ctx.fillRect(0, 0, width, height)
+
+    // Warehouse floor grid
+    ctx.strokeStyle = '#354458'
+    ctx.lineWidth = 1
+
+    for (let x = 0; x <= width; x += 40) {
+      ctx.beginPath()
+      ctx.moveTo(x, 0)
+      ctx.lineTo(x, height)
+      ctx.stroke()
+    }
+
+    for (let y = 0; y <= height; y += 40) {
+      ctx.beginPath()
+      ctx.moveTo(0, y)
+      ctx.lineTo(width, y)
+      ctx.stroke()
+    }
+
+    // Warehouse shelves
+    const shelves = [
+      { x: 80, y: 70 },
+      { x: 300, y: 70 },
+      { x: 520, y: 70 },
+    ]
+
+    shelves.forEach((shelf) => {
+      ctx.fillStyle = '#64748b'
+      ctx.fillRect(shelf.x, shelf.y, 150, 25)
+
+      ctx.fillStyle = '#94a3b8'
+      ctx.fillRect(shelf.x, shelf.y + 25, 150, 8)
+    })
+
+    // Storage boxes
+    const boxes = [
+      { x: 105, y: 110 },
+      { x: 155, y: 110 },
+      { x: 325, y: 110 },
+      { x: 545, y: 110 },
+      { x: 595, y: 110 },
+    ]
+
+    boxes.forEach((box) => {
+      ctx.fillStyle = '#d69e45'
+      ctx.fillRect(box.x, box.y, 35, 35)
+
+      ctx.strokeStyle = '#f5c875'
+      ctx.strokeRect(box.x, box.y, 35, 35)
+    })
+
+    // Warehouse title
+    ctx.fillStyle = '#ffffff'
+    ctx.font = '18px Arial'
+    ctx.fillText('WAREHOUSE SIMULATION', 25, 35)
+
+  }, [])
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={800}
+      height={400}
+      className="warehouse-canvas"
+    />
+  )
+}
+
+export default WarehouseCanvas
