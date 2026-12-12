@@ -1,4 +1,6 @@
+
 import './App.css'
+import WarehouseCanvas from './WarehouseCanvas'
 
 function App() {
   return (
@@ -19,9 +21,7 @@ function App() {
 
         <section className="environment-section">
           <h2>Simulation Environment</h2>
-          <div className="environment-placeholder">
-            <p>Warehouse environment will appear here.</p>
-          </div>
+          <WarehouseCanvas />
         </section>
 
         <section className="status-section">
