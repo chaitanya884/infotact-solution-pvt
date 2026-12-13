@@ -47,16 +47,15 @@
   line-height: 1.6;
 }
 
-.environment-placeholder {
-  min-height: 280px;
-  background: #1b2432;
-  border: 1px dashed #526078;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #aab4c3;
+.warehouse-canvas {
+  display: block;
+  width: 100%;
+  max-width: 800px;
+  height: auto;
   margin-top: 15px;
+  border: 1px solid #526078;
+  border-radius: 12px;
+  background: #202b3a;
 }
 
 .status-section {

@@ -65,6 +65,35 @@ function WarehouseCanvas() {
       ctx.strokeRect(box.x, box.y, 35, 35)
     })
 
+
+    // AI Agent
+    const agentX = 400
+    const agentY = 300
+
+    // Agent shadow
+    ctx.beginPath()
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)'
+    ctx.ellipse(agentX, agentY + 5, 20, 8, 0, 0, Math.PI * 2)
+    ctx.fill()
+
+    // Agent body
+    ctx.beginPath()
+    ctx.fillStyle = '#38bdf8'
+    ctx.arc(agentX, agentY, 16, 0, Math.PI * 2)
+    ctx.fill()
+
+    // Agent outline
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    // Direction indicator
+    ctx.beginPath()
+    ctx.fillStyle = '#ffffff'
+    ctx.arc(agentX, agentY - 5, 4, 0, Math.PI * 2)
+    ctx.fill()
+
+
     // Warehouse title
     ctx.fillStyle = '#ffffff'
     ctx.font = '18px Arial'
