@@ -216,7 +216,7 @@ function WarehouseCanvas() {
       const forward =
         keys.w || keys.arrowup ? 1 : keys.s || keys.arrowdown ? -1 : 0
 
-      const strafe =  keys.q ? -1 : 0
+      const strafe = keys.q ? -1 : keys.e ? 1 : 0
 
       if (forward !== 0 || strafe !== 0) {
         let moveX =
@@ -240,10 +240,14 @@ function WarehouseCanvas() {
 
         player.bob += keys.shift ? 0.32 : 0.2
 
-        if (forward > 0) action = 'MOVE_FORWARD'
-        if (forward < 0) action = 'MOVE_BACKWARD'
-        if (strafe > 0) action = 'STRAFE_RIGHT'
-        if (strafe < 0) action = 'STRAFE_LEFT'
+        if (forward > 0 && strafe < 0) action = 'MOVE_FORWARD_LEFT'
+        else if (forward > 0 && strafe > 0) action = 'MOVE_FORWARD_RIGHT'
+        else if (forward < 0 && strafe < 0) action = 'MOVE_BACKWARD_LEFT'
+        else if (forward < 0 && strafe > 0) action = 'MOVE_BACKWARD_RIGHT'
+        else if (forward > 0) action = 'MOVE_FORWARD'
+        else if (forward < 0) action = 'MOVE_BACKWARD'
+        else if (strafe < 0) action = 'STRAFE_LEFT'
+        else if (strafe > 0) action = 'STRAFE_RIGHT'
       } else {
         // ease the bob back to rest
         player.bob *= 0.9
@@ -603,7 +607,7 @@ function WarehouseCanvas() {
       grad.addColorStop(0, 'rgba(70, 10, 30, 0.92)')
       grad.addColorStop(1, 'rgba(24, 4, 12, 0.92)')
       ctx.fillStyle = grad
-      roundRect(16, 16, 300, 104, 8)
+      roundRect(16, 16, 300, 124, 8)
       ctx.fill()
 
       ctx.strokeStyle = 'rgba(217, 75, 104, 0.6)'
@@ -624,15 +628,47 @@ function WarehouseCanvas() {
 
       ctx.fillStyle = '#fbbf24'
       ctx.font = 'bold 13px Arial'
-      ctx.fillText(`ACTION: ${actionRef.current}`, 34, 82)
+      ctx.fillText(
+        `ACTION: ${
+          ({
+            MOVE_FORWARD_LEFT: 'FORWARD-LEFT',
+            MOVE_FORWARD_RIGHT: 'FORWARD-RIGHT',
+            MOVE_BACKWARD_LEFT: 'BACKWARD-LEFT',
+            MOVE_BACKWARD_RIGHT: 'BACKWARD-RIGHT',
+            MOVE_FORWARD: 'FORWARD',
+            MOVE_BACKWARD: 'BACKWARD',
+            STRAFE_LEFT: 'STRAFE-LEFT',
+            STRAFE_RIGHT: 'STRAFE-RIGHT',
+          })[actionRef.current] || actionRef.current
+        }`,
+        34,
+        82
+      )
 
       ctx.fillStyle = '#f5d0d8'
       ctx.font = '12px Arial'
       ctx.fillText(
         `HEADING: ${getDirection(playerRef.current.angle)}`,
         34,
-        102
+        108
       )
+      ctx.fillStyle = '#fbbf24'
+ctx.font = '12px Arial'
+ctx.fillText(
+  `SPEED: ${
+  keysRef.current.shift &&
+  (keysRef.current.w ||
+    keysRef.current.s ||
+    keysRef.current.arrowup ||
+    keysRef.current.arrowdown ||
+    keysRef.current.q ||
+    keysRef.current.e)
+    ? 'SPRINTING'
+    : 'NORMAL'
+}`,
+  34,
+  126
+)
 
       // Control hint bar
       const barY = canvas.height - 44
