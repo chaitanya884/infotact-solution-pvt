@@ -110,7 +110,7 @@ const shadeWall = (u, v, border) => {
   TMP[2] = b
 }
 
-function WarehouseCanvas() {
+function WarehouseCanvas({ isPaused }) {
   const canvasRef = useRef(null)
 
   const playerRef = useRef({
@@ -119,12 +119,23 @@ function WarehouseCanvas() {
     angle: 0,
     bob: 0,
   })
-
+  
   const keysRef = useRef({})
   const actionRef = useRef('IDLE')
-  
-  const [currentAction, setCurrentAction] = useState('IDLE')
-  const [direction, setDirection] = useState('EAST')
+  const isPausedRef = useRef(isPaused)
+
+const [currentAction, setCurrentAction] = useState('IDLE')
+const [direction, setDirection] = useState('EAST')
+
+useEffect(() => {
+  isPausedRef.current = isPaused
+
+  if (isPaused) {
+    keysRef.current = {}
+    actionRef.current = 'IDLE'
+    setCurrentAction('IDLE')
+  }
+}, [isPaused])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -688,7 +699,10 @@ ctx.fillText(
     }
 
     const render = () => {
-      updatePlayer()
+      if (!isPausedRef.current) {
+        updatePlayer()
+      }
+    
       drawWorld()
       drawMinimap()
       drawHUD()
