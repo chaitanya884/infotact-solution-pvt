@@ -315,6 +315,7 @@ useEffect(() => {
         let wy = p.y + rowDist * leftRayY
 
         const fog = clamp(1 - rowDist / 15, 0, 1)
+        const floorLight = clamp(1.12 - rowDist / 24, 0.72, 1.12)
         const ceilIndex = (BH - 1 - y) * BW
         const floorIndex = y * BW
 
@@ -346,10 +347,10 @@ useEffect(() => {
 
           // Painted lane lines (maroon-pink) along the aisles
           if (cy === 1 || cy === 4 || cy === 7 || cy === 10) {
-            if (fy > 0.46 && fy < 0.54) {
-              r = 150
-              g = 52
-              b = 74
+            if (fy > 0.485 && fy < 0.515) {
+              r = 105
+              g = 38
+              b = 54
             }
           }
 
@@ -361,9 +362,13 @@ useEffect(() => {
             b += 34
           }
 
-          r = r * fog + FOG[0] * (1 - fog)
-          g = g * fog + FOG[1] * (1 - fog)
-          b = b * fog + FOG[2] * (1 - fog)
+          r *= floorLight
+g *= floorLight
+b *= floorLight
+
+r = r * fog + FOG[0] * (1 - fog)
+g = g * fog + FOG[1] * (1 - fog)
+b = b * fog + FOG[2] * (1 - fog)
           pixels[floorIndex + x] = pack(r, g, b)
 
           // ---------- Ceiling: dark trusses with light panels ----------
@@ -480,7 +485,7 @@ useEffect(() => {
           mapX === mapWidth - 1 || mapY === mapHeight - 1
 
         const light = clamp(1.15 - dist / 12, 0.1, 1) * (side ? 0.72 : 1)
-        const fogMix = clamp(dist / 16, 0, 1)
+        const fogMix = clamp((dist - 4) / 13, 0, 0.82)
 
         for (let y = yStart; y <= yEnd; y++) {
           const v = (y - drawStart) / lineHeight
