@@ -78,30 +78,41 @@ const shadeWall = (u, v, border) => {
     g += gloss * 0.5
     b += gloss * 0.6
   } else {
-    // Shipping crates: warm deep-red body, frame and cross bracing
-    const grain = 0.9 + 0.1 * Math.sin(v * 60 + u * 4)
-    r = 150 * grain
-    g = 46 * grain
-    b = 56 * grain
+    // Industrial pallet rack background
+    r = 105
+    g = 30
+    b = 48
 
-    const edge = Math.min(u, 1 - u, v, 1 - v)
-    if (edge < 0.09) {
-      r = 196
-      g = 82
-      b = 92
-      if (edge < 0.02) {
-        r = 70
-        g = 16
-        b = 26
-      }
-    } else if (Math.abs(u - v) < 0.045 || Math.abs(u + v - 1) < 0.045) {
-      r = 92
-      g = 22
+    // Vertical steel supports
+    if (u < 0.09 || u > 0.91) {
+      r = 65
+      g = 20
       b = 34
-    } else if (edge < 0.115) {
-      r *= 0.6
-      g *= 0.6
-      b *= 0.6
+    }
+
+    // Orange horizontal shelf beams
+    if (v > 0.24 && v < 0.31) {
+      r = 185
+      g = 105
+      b = 42
+    }
+
+    if (v > 0.64 && v < 0.71) {
+      r = 185
+      g = 105
+      b = 42
+    }
+
+    // Dark beam edges
+    if (
+      (v > 0.20 && v < 0.24) ||
+      (v > 0.31 && v < 0.34) ||
+      (v > 0.60 && v < 0.64) ||
+      (v > 0.71 && v < 0.74)
+    ) {
+      r = 35
+      g = 12
+      b = 22
     }
   }
 
@@ -119,6 +130,7 @@ function WarehouseCanvas({ isPaused }) {
     angle: 0,
     bob: 0,
   })
+  
   
   const keysRef = useRef({})
   const actionRef = useRef('IDLE')
@@ -187,7 +199,7 @@ useEffect(() => {
 
       if (
         [
-          'w', 'a', 's', 'd', 'q', 'e', 'shift',
+          'w', 'a', 's', 'd', 'q', 'e', 'p', 'shift',
           'arrowup', 'arrowdown', 'arrowleft', 'arrowright',
         ].includes(key)
       ) {
@@ -394,6 +406,8 @@ useEffect(() => {
       for (let x = 0; x < BW; x++) pixels[horizonRow + x] = horizonColor
     }
 
+    const zBuffer = new Float32Array(BW)
+
     // Wall casting (DDA)
     const drawWalls = () => {
       const p = playerRef.current
@@ -451,6 +465,7 @@ useEffect(() => {
         const perp =
           side === 0 ? sideX - deltaX : sideY - deltaY
         const dist = Math.max(perp, 0.05)
+        zBuffer[x] = dist
 
         let wallX = side === 0 ? p.y + dist * rayY : p.x + dist * rayX
         wallX -= Math.floor(wallX)
@@ -498,6 +513,7 @@ useEffect(() => {
       ctx.closePath()
     }
 
+
     const drawWorld = () => {
       const p = playerRef.current
 
@@ -513,6 +529,7 @@ useEffect(() => {
       // Subtle head-bob while walking
       const bobY = Math.sin(p.bob) * 3
       ctx.drawImage(buffer, 0, bobY - 4, width, height + 8)
+      
       
 
       // Maroon colour grade
