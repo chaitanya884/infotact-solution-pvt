@@ -30,6 +30,69 @@ const TMP = [0, 0, 0]
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v)
 
+// Fixed simulation rate. All movement happens per tick, so speed and replays
+// are identical on 60 Hz, 120 Hz and 144 Hz displays.
+const TICK_MS = 1000 / 60
+const MAX_FRAME_MS = 250
+
+const ACTION_NAMES = {
+  MOVE_FORWARD_LEFT: 'FORWARD-LEFT',
+  MOVE_FORWARD_RIGHT: 'FORWARD-RIGHT',
+  MOVE_BACKWARD_LEFT: 'BACKWARD-LEFT',
+  MOVE_BACKWARD_RIGHT: 'BACKWARD-RIGHT',
+  MOVE_FORWARD: 'FORWARD',
+  MOVE_BACKWARD: 'BACKWARD',
+  STRAFE_LEFT: 'STRAFE-LEFT',
+  STRAFE_RIGHT: 'STRAFE-RIGHT',
+}
+
+const prettyAction = (label) =>
+  label
+    .split('+')
+    .map((part) => ACTION_NAMES[part] || part)
+    .join(' + ')
+
+// Held keys -> normalised input {turn, forward, strafe, sprint}
+const inputFromKeys = (keys) => {
+  const turn =
+    (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0)
+  const forward =
+    keys.w || keys.arrowup ? 1 : keys.s || keys.arrowdown ? -1 : 0
+  const strafe = keys.q ? -1 : keys.e ? 1 : 0
+  const sprint = Boolean(keys.shift && (forward !== 0 || strafe !== 0))
+
+  return { turn, forward, strafe, sprint }
+}
+
+// Normalised input -> keys (used by replay)
+const keysFromInput = ({ turn, forward, strafe, sprint }) => ({
+  a: turn < 0,
+  d: turn > 0,
+  w: forward > 0,
+  s: forward < 0,
+  q: strafe < 0,
+  e: strafe > 0,
+  shift: sprint,
+})
+
+const describeInput = ({ turn, forward, strafe }) => {
+  let move = null
+
+  if (forward > 0 && strafe < 0) move = 'MOVE_FORWARD_LEFT'
+  else if (forward > 0 && strafe > 0) move = 'MOVE_FORWARD_RIGHT'
+  else if (forward < 0 && strafe < 0) move = 'MOVE_BACKWARD_LEFT'
+  else if (forward < 0 && strafe > 0) move = 'MOVE_BACKWARD_RIGHT'
+  else if (forward > 0) move = 'MOVE_FORWARD'
+  else if (forward < 0) move = 'MOVE_BACKWARD'
+  else if (strafe < 0) move = 'STRAFE_LEFT'
+  else if (strafe > 0) move = 'STRAFE_RIGHT'
+
+  const turning = turn < 0 ? 'TURN_LEFT' : turn > 0 ? 'TURN_RIGHT' : null
+
+  if (move && turning) return `${move}+${turning}`
+  return move || turning || 'IDLE'
+}
+
 // Wall textures: write rgb into TMP for texture coords u, v in 0..1
 const shadeWall = (u, v, border) => {
   let r, g, b
@@ -124,30 +187,50 @@ const shadeWall = (u, v, border) => {
 function WarehouseCanvas({ isPaused }) {
   const canvasRef = useRef(null)
 
-  const playerRef = useRef({
-    x: 2.5,
-    y: 1.5,
-    angle: 0,
-    bob: 0,
-  })
-  
-  
+  const playerRef = useRef({ x: 2.5, y: 1.5, angle: 0, bob: 0 })
   const keysRef = useRef({})
   const actionRef = useRef('IDLE')
   const isPausedRef = useRef(isPaused)
 
-const [currentAction, setCurrentAction] = useState('IDLE')
-const [direction, setDirection] = useState('EAST')
+  const [currentAction, setCurrentAction] = useState('IDLE')
+  const [direction, setDirection] = useState('EAST')
+  const [isRecording, setIsRecording] = useState(false)
+  const [recordedActions, setRecordedActions] = useState([])
+  const [isReplaying, setIsReplaying] = useState(false)
 
-useEffect(() => {
-  isPausedRef.current = isPaused
+  // Replay state (measured in simulation ticks, not milliseconds)
+  const replayRef = useRef(false)
+  const replayIndexRef = useRef(0)
+  const replayTicksRef = useRef(0)
+  const replaySegmentsRef = useRef([])
 
-  if (isPaused) {
-    keysRef.current = {}
-    actionRef.current = 'IDLE'
-    setCurrentAction('IDLE')
+  // Recording state
+  const recordingRef = useRef(false)
+  const recordingSegmentsRef = useRef([])
+  const segmentInputRef = useRef(null)
+  const segmentSigRef = useRef(null)
+  const segmentTicksRef = useRef(0)
+  const startPoseRef = useRef({ x: 2.5, y: 1.5, angle: 0, bob: 0 })
+
+  const flushSegment = () => {
+    const ticks = segmentTicksRef.current
+    const input = segmentInputRef.current
+
+    if (input && ticks > 0) {
+      recordingSegmentsRef.current.push({ input, ticks })
+    }
+    segmentTicksRef.current = 0
   }
-}, [isPaused])
+
+  useEffect(() => {
+    isPausedRef.current = isPaused
+
+    if (isPaused) {
+      keysRef.current = {}
+      actionRef.current = 'IDLE'
+      setCurrentAction('IDLE')
+    }
+  }, [isPaused])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -195,6 +278,7 @@ useEffect(() => {
     }
 
     const handleKeyDown = (event) => {
+      if (replayRef.current) return
       const key = event.key.toLowerCase()
 
       if (
@@ -209,6 +293,7 @@ useEffect(() => {
     }
 
     const handleKeyUp = (event) => {
+      if (replayRef.current) return
       keysRef.current[event.key.toLowerCase()] = false
     }
 
@@ -220,26 +305,52 @@ useEffect(() => {
     window.addEventListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleBlur)
 
+    
+    // Replay is tick based, so it reproduces the recording exactly
+    const updateReplay = () => {
+      if (!replayRef.current) return
+
+      const segments = replaySegmentsRef.current
+
+      while (
+        segments[replayIndexRef.current] &&
+        replayTicksRef.current >= segments[replayIndexRef.current].ticks
+      ) {
+        replayTicksRef.current -= segments[replayIndexRef.current].ticks
+        replayIndexRef.current += 1
+      }
+
+      const segment = segments[replayIndexRef.current]
+
+      if (!segment) {
+        replayRef.current = false
+        keysRef.current = {}
+        setIsReplaying(false)
+        return
+      }
+
+      keysRef.current = keysFromInput(segment.input)
+      replayTicksRef.current += 1
+    }
+
     const updatePlayer = () => {
-      const keys = keysRef.current
       const player = playerRef.current
+      const input = inputFromKeys(keysRef.current)
+      const { turn, forward, strafe, sprint } = input
 
-      let action = 'IDLE'
+      // Record the full input (turn + move + sprint) once per tick
+      if (recordingRef.current) {
+        const signature = `${turn}|${forward}|${strafe}|${sprint}`
 
-      if (keys.a || keys.arrowleft) {
-        player.angle -= ROTATION_SPEED
-        action = 'TURN_LEFT'
+        if (signature !== segmentSigRef.current) {
+          flushSegment()
+          segmentSigRef.current = signature
+          segmentInputRef.current = input
+        }
+        segmentTicksRef.current += 1
       }
 
-      if (keys.d || keys.arrowright) {
-        player.angle += ROTATION_SPEED
-        action = 'TURN_RIGHT'
-      }
-
-      const forward =
-        keys.w || keys.arrowup ? 1 : keys.s || keys.arrowdown ? -1 : 0
-
-      const strafe = keys.q ? -1 : keys.e ? 1 : 0
+      player.angle += turn * ROTATION_SPEED
 
       if (forward !== 0 || strafe !== 0) {
         let moveX =
@@ -249,9 +360,8 @@ useEffect(() => {
           Math.sin(player.angle) * forward +
           Math.sin(player.angle + Math.PI / 2) * strafe
 
-        // Normalise so diagonal movement isn't faster
         const len = Math.hypot(moveX, moveY) || 1
-        const speed = MOVE_SPEED * (keys.shift ? SPRINT_MULT : 1)
+        const speed = MOVE_SPEED * (sprint ? SPRINT_MULT : 1)
         moveX = (moveX / len) * speed
         moveY = (moveY / len) * speed
 
@@ -261,24 +371,16 @@ useEffect(() => {
         if (!blocked(nextX, player.y)) player.x = nextX
         if (!blocked(player.x, nextY)) player.y = nextY
 
-        player.bob += keys.shift ? 0.32 : 0.2
-
-        if (forward > 0 && strafe < 0) action = 'MOVE_FORWARD_LEFT'
-        else if (forward > 0 && strafe > 0) action = 'MOVE_FORWARD_RIGHT'
-        else if (forward < 0 && strafe < 0) action = 'MOVE_BACKWARD_LEFT'
-        else if (forward < 0 && strafe > 0) action = 'MOVE_BACKWARD_RIGHT'
-        else if (forward > 0) action = 'MOVE_FORWARD'
-        else if (forward < 0) action = 'MOVE_BACKWARD'
-        else if (strafe < 0) action = 'STRAFE_LEFT'
-        else if (strafe > 0) action = 'STRAFE_RIGHT'
+        player.bob += sprint ? 0.32 : 0.2
       } else {
-        // ease the bob back to rest
         player.bob *= 0.9
       }
 
-      if (action !== actionRef.current) {
-        actionRef.current = action
-        setCurrentAction(action)
+      const label = describeInput(input)
+
+      if (label !== actionRef.current) {
+        actionRef.current = label
+        setCurrentAction(label)
       }
 
       const newDirection = getDirection(player.angle)
@@ -287,11 +389,14 @@ useEffect(() => {
       )
     }
 
-    const pack = (r, g, b) =>
-      (255 << 24) |
-      ((b < 0 ? 0 : b > 255 ? 255 : b | 0) << 16) |
-      ((g < 0 ? 0 : g > 255 ? 255 : g | 0) << 8) |
-      (r < 0 ? 0 : r > 255 ? 255 : r | 0)
+    const pack = (r, g, b) => {
+      return (
+        (255 << 24) |
+        ((Math.max(0, Math.min(255, b | 0))) << 16) |
+        ((Math.max(0, Math.min(255, g | 0))) << 8) |
+        Math.max(0, Math.min(255, r | 0))
+      )
+    }
 
     // Floor + ceiling casting
     const drawFloorAndCeiling = () => {
@@ -661,22 +766,7 @@ b = b * fog + FOG[2] * (1 - fog)
 
       ctx.fillStyle = '#fbbf24'
       ctx.font = 'bold 13px Arial'
-      ctx.fillText(
-        `ACTION: ${
-          ({
-            MOVE_FORWARD_LEFT: 'FORWARD-LEFT',
-            MOVE_FORWARD_RIGHT: 'FORWARD-RIGHT',
-            MOVE_BACKWARD_LEFT: 'BACKWARD-LEFT',
-            MOVE_BACKWARD_RIGHT: 'BACKWARD-RIGHT',
-            MOVE_FORWARD: 'FORWARD',
-            MOVE_BACKWARD: 'BACKWARD',
-            STRAFE_LEFT: 'STRAFE-LEFT',
-            STRAFE_RIGHT: 'STRAFE-RIGHT',
-          })[actionRef.current] || actionRef.current
-        }`,
-        34,
-        82
-      )
+      ctx.fillText(`ACTION: ${prettyAction(actionRef.current)}`, 34, 82)
 
       ctx.fillStyle = '#f5d0d8'
       ctx.font = '12px Arial'
@@ -685,23 +775,14 @@ b = b * fog + FOG[2] * (1 - fog)
         34,
         108
       )
+      const held = keysRef.current
+      const sprinting =
+        held.shift &&
+        (held.w || held.s || held.arrowup || held.arrowdown || held.q || held.e)
+
       ctx.fillStyle = '#fbbf24'
-ctx.font = '12px Arial'
-ctx.fillText(
-  `SPEED: ${
-  keysRef.current.shift &&
-  (keysRef.current.w ||
-    keysRef.current.s ||
-    keysRef.current.arrowup ||
-    keysRef.current.arrowdown ||
-    keysRef.current.q ||
-    keysRef.current.e)
-    ? 'SPRINTING'
-    : 'NORMAL'
-}`,
-  34,
-  126
-)
+      ctx.font = '12px Arial'
+      ctx.fillText(`SPEED: ${sprinting ? 'SPRINTING' : 'NORMAL'}`, 34, 126)
 
       // Control hint bar
       const barY = canvas.height - 44
@@ -720,11 +801,22 @@ ctx.fillText(
       )
     }
 
-    const render = () => {
-      if (!isPausedRef.current) {
-        updatePlayer()
+    let lastTime = performance.now()
+    let accumulator = 0
+
+    const render = (now = performance.now()) => {
+      // Fixed-timestep simulation: same speed on any refresh rate
+      accumulator += Math.min(now - lastTime, MAX_FRAME_MS)
+      lastTime = now
+
+      while (accumulator >= TICK_MS) {
+        if (!isPausedRef.current) {
+          updateReplay()
+          updatePlayer()
+        }
+        accumulator -= TICK_MS
       }
-    
+
       drawWorld()
       drawMinimap()
       drawHUD()
@@ -742,6 +834,54 @@ ctx.fillText(
     }
   }, [])
 
+  const startRecording = () => {
+    if (recordingRef.current || replayRef.current) return
+
+    recordingSegmentsRef.current = []
+    segmentInputRef.current = null
+    segmentSigRef.current = null
+    segmentTicksRef.current = 0
+    startPoseRef.current = { ...playerRef.current } // replay restarts from here
+
+    recordingRef.current = true
+    setRecordedActions([])
+    setIsRecording(true)
+  }
+
+  const stopRecording = () => {
+    if (!recordingRef.current) return
+
+    flushSegment()
+    recordingRef.current = false
+    setIsRecording(false)
+
+    const segments = [...recordingSegmentsRef.current]
+    replaySegmentsRef.current = segments
+    setRecordedActions(
+      segments.map(({ input, ticks }) => ({
+        action: describeInput(input) + (input.sprint ? ' (SPRINT)' : ''),
+        duration: ticks * TICK_MS,
+      }))
+    )
+  }
+
+  const startReplay = () => {
+    if (
+      recordingRef.current ||
+      replayRef.current ||
+      replaySegmentsRef.current.length === 0
+    ) {
+      return
+    }
+
+    playerRef.current = { ...startPoseRef.current }
+    keysRef.current = {}
+    replayIndexRef.current = 0
+    replayTicksRef.current = 0
+    replayRef.current = true
+    setIsReplaying(true)
+  }
+
   return (
     <div className="worldforge-view">
       <div className="worldforge-view-header">
@@ -756,10 +896,47 @@ ctx.fillText(
         className="warehouse-canvas"
       />
 
+      <div className="worldforge-recorder">
+        <div>
+          <strong>ACTION RECORDER</strong>
+          <span>{isRecording ? '● RECORDING' : 'READY'}</span>
+        </div>
+
+        <button onClick={startRecording} disabled={isRecording || isReplaying}>
+          Start Recording
+        </button>
+
+        <button onClick={stopRecording} disabled={!isRecording}>
+          Stop & Save
+        </button>
+
+        <button
+          onClick={startReplay}
+          disabled={isRecording || isReplaying || recordedActions.length === 0}
+        >
+          {isReplaying ? 'Replaying...' : 'Play Replay'}
+        </button>
+
+        <span>{recordedActions.length} actions captured</span>
+      </div>
+
+      {recordedActions.length > 0 && (
+        <div className="worldforge-action-timeline">
+          <strong>RECORDED ACTION TIMELINE</strong>
+
+          {recordedActions.map((item, index) => (
+            <div key={index} className="worldforge-action-item">
+              <span>{index + 1}. {item.action}</span>
+              <span>{(item.duration / 1000).toFixed(2)}s</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="worldforge-status">
         <div>
           <span>AI ACTION</span>
-          <strong>{currentAction}</strong>
+          <strong>{prettyAction(currentAction)}</strong>
         </div>
 
         <div>
