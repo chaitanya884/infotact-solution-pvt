@@ -197,6 +197,12 @@ function WarehouseCanvas({ isPaused }) {
   const [isRecording, setIsRecording] = useState(false)
   const [recordedActions, setRecordedActions] = useState([])
   const [isReplaying, setIsReplaying] = useState(false)
+  const [cameraMode, setCameraMode] = useState('first-person')
+  const cameraModeRef = useRef(cameraMode)
+
+useEffect(() => {
+  cameraModeRef.current = cameraMode
+}, [cameraMode])
 
   // Replay state (measured in simulation ticks, not milliseconds)
   const replayRef = useRef(false)
@@ -678,6 +684,48 @@ b = b * fog + FOG[2] * (1 - fog)
       ctx.lineTo(cx, cy + 9)
       ctx.stroke()
     }
+    const drawTopDown = (follow = false) => {
+      const p = playerRef.current
+      const width = canvas.width
+      const height = canvas.height
+      const tile = follow ? 65 : 38
+    
+      const offsetX = follow ? width / 2 - p.x * tile : 20
+      const offsetY = follow ? height / 2 - p.y * tile : 20
+    
+      ctx.fillStyle = '#180b12'
+      ctx.fillRect(0, 0, width, height)
+    
+      MAP.forEach((row, y) => {
+        row.split('').forEach((cell, x) => {
+          ctx.fillStyle = cell === '1' ? '#a02a4a' : '#38202b'
+          ctx.fillRect(
+            offsetX + x * tile,
+            offsetY + y * tile,
+            tile - 2,
+            tile - 2
+          )
+        })
+      })
+    
+      const px = offsetX + p.x * tile
+      const py = offsetY + p.y * tile
+    
+      ctx.fillStyle = '#ffd1da'
+      ctx.beginPath()
+      ctx.arc(px, py, follow ? 9 : 7, 0, Math.PI * 2)
+      ctx.fill()
+    
+      ctx.strokeStyle = '#f59e0b'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(px, py)
+      ctx.lineTo(
+        px + Math.cos(p.angle) * tile * 0.7,
+        py + Math.sin(p.angle) * tile * 0.7
+      )
+      ctx.stroke()
+    }
 
     const drawMinimap = () => {
       const p = playerRef.current
@@ -817,9 +865,15 @@ b = b * fog + FOG[2] * (1 - fog)
         accumulator -= TICK_MS
       }
 
-      drawWorld()
-      drawMinimap()
-      drawHUD()
+      if (cameraModeRef.current === 'first-person') {
+        drawWorld()
+        drawMinimap()
+        drawHUD()
+      } else if (cameraModeRef.current === 'top-down') {
+        drawTopDown(false)
+      } else {
+        drawTopDown(true)
+      }
 
       animationFrame = requestAnimationFrame(render)
     }
@@ -888,6 +942,30 @@ b = b * fog + FOG[2] * (1 - fog)
         <span>FIRST-PERSON SIMULATION</span>
         <span className="worldforge-live-status">● LOCAL SIMULATION</span>
       </div>
+      <div className="worldforge-camera-switcher">
+  <span>CAMERA MODE</span>
+
+  <button
+    className={cameraMode === 'first-person' ? 'active' : ''}
+    onClick={() => setCameraMode('first-person')}
+  >
+    First Person
+  </button>
+
+  <button
+    className={cameraMode === 'top-down' ? 'active' : ''}
+    onClick={() => setCameraMode('top-down')}
+  >
+    Top Down
+  </button>
+
+  <button
+    className={cameraMode === 'agent-follow' ? 'active' : ''}
+    onClick={() => setCameraMode('agent-follow')}
+  >
+    Agent Follow
+  </button>
+</div>
 
       <canvas
         ref={canvasRef}
@@ -945,9 +1023,15 @@ b = b * fog + FOG[2] * (1 - fog)
         </div>
 
         <div>
-          <span>CAMERA</span>
-          <strong>FIRST PERSON</strong>
-        </div>
+  <span>CAMERA</span>
+  <strong>
+    {cameraMode === 'first-person'
+      ? 'FIRST PERSON'
+      : cameraMode === 'top-down'
+        ? 'TOP DOWN'
+        : 'AGENT FOLLOW'}
+  </strong>
+</div>
       </div>
     </div>
   )

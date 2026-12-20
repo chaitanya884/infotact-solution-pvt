@@ -148,3 +148,41 @@
   background: #f59e0b;
   box-shadow: 0 0 8px rgba(245, 158, 11, 0.7);
 }
+.worldforge-camera-switcher {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 12px;
+  background: #191f2b;
+  border: 1px solid #394252;
+  border-radius: 10px;
+}
+
+.worldforge-camera-switcher span {
+  color: #e8a3b3;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  margin-right: 8px;
+}
+
+.worldforge-camera-switcher button {
+  padding: 9px 16px;
+  color: #f5d0d8;
+  background: #30202b;
+  border: 1px solid #704052;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.worldforge-camera-switcher button.active {
+  color: #fff;
+  background: #a02a4a;
+  border-color: #f59e0b;
+}
+
+.worldforge-camera-switcher button:hover {
+  border-color: #f59e0b;
+}
