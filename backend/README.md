@@ -13,3 +13,8 @@ $env:PYTHONPATH = "."
 uvicorn app.main:app --reload
 $env:PYTHONPATH = "."
 pytest
+
+## WebRTC Live Mode & Optional Dependencies
+- Default `POST /webrtc/offer` returns the validated echo answer so automated tests and Swagger smoke checks work without a browser peer.
+- Set `WORLDFORGE_WEBRTC_LIVE=1` before starting Uvicorn to negotiate real `aiortc` `RTCPeerConnection` sessions and buffer incoming DataChannel keyboard/action JSON messages (drainable via `GET /webrtc/actions`).
+- `torch` and any external video/CUDA packages are intentionally kept out of the base `requirements.txt` on `raja` until the inference loop integration is finalized.
