@@ -37,7 +37,10 @@ class WebRTCSessionManager:
 
                 self.action_queue.append(data)
                 if channel.readyState == "open":
-                    channel.send(json.dumps({"ack": data, "queued": len(self.action_queue)}))
+                    ack_payload = {"type": "ack", "ack": data, "queued": len(self.action_queue)}
+                    if isinstance(data, dict) and isinstance(data.get("t"), (int, float)):
+                        ack_payload["t"] = data["t"]
+                    channel.send(json.dumps(ack_payload))
 
         await pc.setRemoteDescription(RTCSessionDescription(sdp=sdp, type=sdp_type))
         answer = await pc.createAnswer()
