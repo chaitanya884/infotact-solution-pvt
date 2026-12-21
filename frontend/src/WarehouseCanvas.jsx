@@ -184,8 +184,10 @@ const shadeWall = (u, v, border) => {
   TMP[2] = b
 }
 
-function WarehouseCanvas({ isPaused }) {
+function WarehouseCanvas({ isPaused, onAction }) {
   const canvasRef = useRef(null)
+  const onActionRef = useRef(onAction)
+  onActionRef.current = onAction
 
   const playerRef = useRef({ x: 2.5, y: 1.5, angle: 0, bob: 0 })
   const keysRef = useRef({})
@@ -387,6 +389,7 @@ useEffect(() => {
       if (label !== actionRef.current) {
         actionRef.current = label
         setCurrentAction(label)
+        onActionRef.current?.(label)
       }
 
       const newDirection = getDirection(player.angle)
