@@ -3,6 +3,7 @@ import { useState } from 'react'
 import './App.css'
 import WarehouseCanvas from './WarehouseCanvas'
 import useBackendStatus from './usebackendstatus'
+import useWebRTC from './useWebRTC'
 
 function App() {
   const [activeView, setActiveView] = useState('demo')
@@ -10,6 +11,7 @@ function App() {
   const [latestAction, setLatestAction] = useState('IDLE')
 
   const backend = useBackendStatus()
+  const webrtc = useWebRTC()
 
   const handleAction = (action) => {
     setLatestAction(action)
@@ -53,8 +55,12 @@ function App() {
         </button>
       </nav>
 
-      {activeView === 'demo' ? (
-        <main className="main-content">
+      {/* Keep the simulator mounted for WebRTC canvas capture. */}
+      <main
+        className="main-content"
+        style={{ display: activeView === 'demo' ? 'block' : 'none' }}
+      >
+        <div className="main-content">
           <section className="welcome-section">
             <h2>Interactive World Playground</h2>
             <p>
@@ -115,9 +121,13 @@ function App() {
               </div>
             </div>
           </section>
-        </main>
-      ) : (
-        <main className="main-content backend-live">
+        </div>
+      </main>
+
+      <main
+        className="main-content backend-live"
+        style={{ display: activeView === 'backend' ? 'block' : 'none' }}
+      >
           <section className="welcome-section">
             <h2>Backend Live Monitor</h2>
             <p>
@@ -154,8 +164,72 @@ function App() {
               </p>
             )}
           </section>
+          <section className={`backend-panel ${webrtc.status}`}>
+            <div className="backend-panel-indicator">
+              <span className="status-dot"></span>
+              <span>WEBRTC CONNECTION</span>
+            </div>
+
+            <h2>
+              {webrtc.status === 'inactive' && 'WebRTC Inactive'}
+              {webrtc.status === 'preparing' && 'Preparing WebRTC'}
+              {webrtc.status === 'prepared' && 'WebRTC Offer Prepared'}
+              {webrtc.status === 'connecting' && 'WebRTC Connecting'}
+              {webrtc.status === 'connected' && 'WebRTC Connected'}
+              {webrtc.status === 'disconnected' && 'WebRTC Disconnected'}
+              {webrtc.status === 'error' && 'WebRTC Error'}
+            </h2>
+
+            <p>
+              {webrtc.status === 'inactive' &&
+                'The peer connection has not been prepared yet.'}
+              {webrtc.status === 'preparing' &&
+                'Creating the peer connection and action DataChannel.'}
+              {webrtc.status === 'prepared' &&
+                'Local offer created. Waiting for backend integration.'}
+              {webrtc.status === 'connecting' &&
+                'Waiting for the remote peer to establish a connection.'}
+              {webrtc.status === 'connected' &&
+                'Peer connection established.'}
+              {webrtc.status === 'disconnected' &&
+                'The peer connection is no longer active.'}
+              {webrtc.status === 'error' &&
+                'Unable to prepare the WebRTC connection.'}
+            </p>
+
+            <p>
+              Action DataChannel: {webrtc.channelStatus.toUpperCase()}
+            </p>
+
+            {webrtc.offer && (
+              <p>Local SDP offer generated successfully.</p>
+            )}
+
+            {webrtc.error && (
+              <p className="backend-error">
+                Details: {webrtc.error}
+              </p>
+            )}
+
+            <button
+              onClick={webrtc.prepareConnection}
+              disabled={
+                webrtc.status === 'preparing' ||
+                webrtc.status === 'connecting' ||
+                webrtc.status === 'connected'
+              }
+            >
+              Prepare WebRTC
+            </button>
+
+            <button
+              onClick={webrtc.closeConnection}
+              disabled={webrtc.status === 'inactive'}
+            >
+              Close WebRTC
+            </button>
+          </section>
         </main>
-      )}
     </div>
   )
 }

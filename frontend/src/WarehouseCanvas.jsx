@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import PropTypes from 'prop-types'
 
 const MAP = [
   '1111111111111111',
@@ -61,11 +62,14 @@ const inputFromKeys = (keys) => {
   const strafe = keys.q ? -1 : keys.e ? 1 : 0
   const sprint = Boolean(keys.shift && (forward !== 0 || strafe !== 0))
 
-  return { turn, forward, strafe, sprint }
+  const pickup = Boolean(keys.p)
+
+  return { turn, forward, strafe, sprint, pickup }
 }
 
 // Normalised input -> keys (used by replay)
-const keysFromInput = ({ turn, forward, strafe, sprint }) => ({
+const keysFromInput = ({ turn, forward, strafe, sprint, pickup }) => ({
+  p: Boolean(pickup),
   a: turn < 0,
   d: turn > 0,
   w: forward > 0,
@@ -75,7 +79,9 @@ const keysFromInput = ({ turn, forward, strafe, sprint }) => ({
   shift: sprint,
 })
 
-const describeInput = ({ turn, forward, strafe }) => {
+const describeInput = ({ turn, forward, strafe, pickup }) => {
+  if (pickup) return 'PICK_OBJECT'
+
   let move = null
 
   if (forward > 0 && strafe < 0) move = 'MOVE_FORWARD_LEFT'
@@ -202,6 +208,17 @@ function WarehouseCanvas({ isPaused, onAction }) {
   const [cameraMode, setCameraMode] = useState('first-person')
   const cameraModeRef = useRef(cameraMode)
 
+  const initialCartons = () => [
+    { id: 1, x: 4.5, y: 1.5, collected: false },
+    { id: 2, x: 8.5, y: 1.5, collected: false },
+    { id: 3, x: 13.5, y: 1.5, collected: false },
+    { id: 4, x: 2.5, y: 4.5, collected: false },
+    { id: 5, x: 8.5, y: 7.5, collected: false },
+    { id: 6, x: 13.5, y: 9.5, collected: false },
+  ]
+  const cartonsRef = useRef(initialCartons())
+  const [collectedCartons, setCollectedCartons] = useState(0)
+
 useEffect(() => {
   cameraModeRef.current = cameraMode
 }, [cameraMode])
@@ -218,6 +235,7 @@ useEffect(() => {
   const segmentInputRef = useRef(null)
   const segmentSigRef = useRef(null)
   const segmentTicksRef = useRef(0)
+  const startCartonsRef = useRef(initialCartons())
   const startPoseRef = useRef({ x: 2.5, y: 1.5, angle: 0, bob: 0 })
 
   const flushSegment = () => {
@@ -296,6 +314,7 @@ useEffect(() => {
         ].includes(key)
       ) {
         event.preventDefault()
+        if (key === 'p' && event.repeat) return
         keysRef.current[key] = true
       }
     }
@@ -344,19 +363,53 @@ useEffect(() => {
     const updatePlayer = () => {
       const player = playerRef.current
       const input = inputFromKeys(keysRef.current)
-      const { turn, forward, strafe, sprint } = input
+      const { turn, forward, strafe, sprint, pickup } = input
 
-      // Record the full input (turn + move + sprint) once per tick
-      if (recordingRef.current) {
-        const signature = `${turn}|${forward}|${strafe}|${sprint}`
+      let pickupSucceeded = false
+      if (pickup) {
+        const nearest = cartonsRef.current
+          .filter(c => !c.collected)
+          .map(carton => ({
+            carton,
+            distance: Math.hypot(carton.x - player.x, carton.y - player.y),
+          }))
+          .sort((a, b) => a.distance - b.distance)[0]
 
-        if (signature !== segmentSigRef.current) {
-          flushSegment()
-          segmentSigRef.current = signature
-          segmentInputRef.current = input
+        if (nearest && nearest.distance <= 0.85) {
+          nearest.carton.collected = true
+          pickupSucceeded = true
+          setCollectedCartons(cartonsRef.current.filter(c => c.collected).length)
         }
-        segmentTicksRef.current += 1
+        keysRef.current.p = false
       }
+
+      const recordedInput = { ...input, pickup: pickupSucceeded }
+
+if (recordingRef.current) {
+  if (pickupSucceeded) {
+    // Finish the previous movement before recording the pickup.
+    flushSegment()
+
+    // Store pickup as its own one-tick action.
+    recordingSegmentsRef.current.push({
+      input: { turn: 0, forward: 0, strafe: 0, sprint: false, pickup: true },
+      ticks: 1,
+    })
+
+    segmentInputRef.current = null
+    segmentSigRef.current = null
+  } else {
+    const signature = `${turn}|${forward}|${strafe}|${sprint}|false`
+
+    if (signature !== segmentSigRef.current) {
+      flushSegment()
+      segmentSigRef.current = signature
+      segmentInputRef.current = recordedInput
+    }
+
+    segmentTicksRef.current += 1
+  }
+}
 
       player.angle += turn * ROTATION_SPEED
 
@@ -384,7 +437,7 @@ useEffect(() => {
         player.bob *= 0.9
       }
 
-      const label = describeInput(input)
+      const label = describeInput(recordedInput)
 
       if (label !== actionRef.current) {
         actionRef.current = label
@@ -631,13 +684,132 @@ b = b * fog + FOG[2] * (1 - fog)
       ctx.quadraticCurveTo(x, y, x + r, y)
       ctx.closePath()
     }
+        // Solid 3D cartons, depth-tested against the walls
+        const drawCartons3D = () => {
+          const p = playerRef.current
+          const dirX = Math.cos(p.angle)
+          const dirY = Math.sin(p.angle)
+          const half = BH / 2
+          const R = 0.19
+          const H = 0.3
+    
+          const boxes = cartonsRef.current
+            .filter(c => !c.collected)
+            .sort((a, b) =>
+              Math.hypot(b.x - p.x, b.y - p.y) -
+              Math.hypot(a.x - p.x, a.y - p.y)
+            )
+    
+          const paint = (x, y, tape, edge, light, dist) => {
+            const [r, g, b] = edge
+              ? [104, 67, 41]
+              : tape
+                ? [231, 193, 138]
+                : [189, 137, 80]
+    
+            const fog = clamp((dist - 4) / 13, 0, 0.82)
+            const mix = (v, i) => v * light * (1 - fog) + FOG[i] * fog
+    
+            pixels[y * BW + x] = pack(
+              mix(r, 0),
+              mix(g, 1),
+              mix(b, 2)
+            )
+          }
+    
+          for (let x = 0; x < BW; x++) {
+            const cameraX = (2 * x) / BW - 1
+            const rayX = (dirX - dirY * PLANE * cameraX) || 1e-9
+            const rayY = (dirY + dirX * PLANE * cameraX) || 1e-9
+    
+            for (const c of boxes) {
+              const x1 = (c.x - R - p.x) / rayX
+              const x2 = (c.x + R - p.x) / rayX
+              const y1 = (c.y - R - p.y) / rayY
+              const y2 = (c.y + R - p.y) / rayY
+    
+              const enterX = Math.min(x1, x2)
+              const enterY = Math.min(y1, y2)
+              const near = Math.max(enterX, enterY)
+              const far = Math.min(
+                Math.max(x1, x2),
+                Math.max(y1, y2)
+              )
+    
+              if (near > far || near < 0.05 || near >= zBuffer[x]) {
+                continue
+              }
+    
+              const top = half + ((0.5 - H) * BH) / near
+              const bottom = half + (0.5 * BH) / near
+              const farTop = half + ((0.5 - H) * BH) / far
+    
+              // Top face
+              for (
+                let y = Math.ceil(farTop);
+                y < Math.min(top, BH);
+                y++
+              ) {
+                const d = ((0.5 - H) * BH) / (y - half)
+                const ox = p.x + rayX * d - c.x
+                const oy = p.y + rayY * d - c.y
+    
+                const edge =
+                  Math.abs(ox) > R - 0.02 ||
+                  Math.abs(oy) > R - 0.02
+    
+                paint(x, y, Math.abs(ox) < 0.035, edge, 1, d)
+              }
+    
+              // Front-facing side
+              const xFace = enterX > enterY
+              const along = xFace
+                ? p.y + rayY * near - c.y
+                : p.x + rayX * near - c.x
+    
+              const tape = !xFace && Math.abs(along) < 0.035
+    
+              for (
+                let y = Math.max(0, Math.ceil(top));
+                y < Math.min(bottom, BH);
+                y++
+              ) {
+                const edge =
+                  Math.abs(along) > R - 0.02 ||
+                  y - top < 1 ||
+                  bottom - y < 1
+    
+                paint(x, y, tape, edge, xFace ? 0.65 : 0.82, near)
+              }
+            }
+          }
+        }
 
+    const drawCartonsTopDown = (offsetX, offsetY, tile) => {
+      cartonsRef.current.forEach(c => {
+        if (c.collected) return
+        const x = offsetX + c.x * tile
+        const y = offsetY + c.y * tile
+        const size = tile * 0.38
+        ctx.fillStyle = '#bd8950'
+        ctx.fillRect(x - size / 2, y - size / 2, size, size)
+        ctx.strokeStyle = '#684329'
+        ctx.lineWidth = 2
+        ctx.strokeRect(x - size / 2, y - size / 2, size, size)
+        ctx.strokeStyle = '#e7c18a'
+        ctx.beginPath()
+        ctx.moveTo(x, y - size / 2)
+        ctx.lineTo(x, y + size / 2)
+        ctx.stroke()
+      })
+    }
 
     const drawWorld = () => {
       const p = playerRef.current
 
       drawFloorAndCeiling()
       drawWalls()
+      drawCartons3D()
       bctx.putImageData(image, 0, 0)
 
       const width = canvas.width
@@ -711,6 +883,8 @@ b = b * fog + FOG[2] * (1 - fog)
         })
       })
     
+      drawCartonsTopDown(offsetX, offsetY, tile)
+
       const px = offsetX + p.x * tile
       const py = offsetY + p.y * tile
     
@@ -838,7 +1012,7 @@ b = b * fog + FOG[2] * (1 - fog)
       // Control hint bar
       const barY = canvas.height - 44
       ctx.fillStyle = 'rgba(30, 6, 16, 0.85)'
-      roundRect(16, barY, 470, 30, 6)
+      roundRect(16, barY, 540, 30, 6)
       ctx.fill()
       ctx.strokeStyle = 'rgba(217, 75, 104, 0.45)'
       ctx.stroke()
@@ -846,8 +1020,8 @@ b = b * fog + FOG[2] * (1 - fog)
       ctx.fillStyle = '#f5d0d8'
       ctx.font = '12px Arial'
       ctx.fillText(
-        'W/S  MOVE     A/D  TURN     Q/E  STRAFE     SHIFT  SPRINT',
-        28,
+      'W/S  MOVE     A/D  TURN     Q/E  STRAFE     SHIFT  SPRINT    P  PICK',
+       28,
         barY + 19
       )
     }
@@ -900,6 +1074,8 @@ b = b * fog + FOG[2] * (1 - fog)
     segmentTicksRef.current = 0
     startPoseRef.current = { ...playerRef.current } // replay restarts from here
 
+    startCartonsRef.current = cartonsRef.current.map(c => ({ ...c }))
+    
     recordingRef.current = true
     setRecordedActions([])
     setIsRecording(true)
@@ -933,6 +1109,8 @@ b = b * fog + FOG[2] * (1 - fog)
 
     playerRef.current = { ...startPoseRef.current }
     keysRef.current = {}
+    cartonsRef.current = startCartonsRef.current.map(c => ({ ...c }))
+setCollectedCartons(cartonsRef.current.filter(c => c.collected).length)
     replayIndexRef.current = 0
     replayTicksRef.current = 0
     replayRef.current = true
@@ -999,6 +1177,7 @@ b = b * fog + FOG[2] * (1 - fog)
         </button>
 
         <span>{recordedActions.length} actions captured</span>
+        <span>Cartons collected: {collectedCartons}/{cartonsRef.current.length}</span>
       </div>
 
       {recordedActions.length > 0 && (
@@ -1038,6 +1217,11 @@ b = b * fog + FOG[2] * (1 - fog)
       </div>
     </div>
   )
+}
+
+WarehouseCanvas.propTypes = {
+  isPaused: PropTypes.bool,
+  onAction: PropTypes.func,
 }
 
 export default WarehouseCanvas
