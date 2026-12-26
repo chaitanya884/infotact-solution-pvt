@@ -1,0 +1,35 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "WorldForge: Start frontend",
+			"type": "shell",
+			"command": "npm.cmd",
+			"args": [
+				"--prefix",
+				"C:\\Users\\HP\\Downloads\\worldforge_week2 (1)\\worldforge\\web",
+				"run",
+				"dev",
+				"--",
+				"--host",
+				"127.0.0.1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "WorldForge: Start dummy backend",
+			"type": "shell",
+			"command": "python",
+			"args": [
+				"C:\\Users\\HP\\Downloads\\worldforge_week2 (1)\\worldforge\\server\\app.py",
+				"--world",
+				"dummy",
+				"--host",
+				"127.0.0.1"
+			],
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}
